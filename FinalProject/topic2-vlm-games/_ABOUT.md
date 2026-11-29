@@ -120,10 +120,13 @@ python evaluate.py --model ... --limit 2 --run-name smoke
 ## 七、当前状态（2026-11-29）
 
 - 材料**完整**（曾误判缺失，已更正）：测试集 1507 题、两套生成器、评测链齐全。
-- 环境**未核查**：本机是 Windows + 无 Linux 评测环境，`vllm`/`ms-swift` 在 Windows 上的可用性待验证；
-  GPU 型号与显存未知。
-- 目录尚不是 git 仓库，未与远程关联；远程当前不可达（schannel 报错）。
-- 未跑任何评测，无 baseline 分数。
+- **两套生成器均已在本机跑通**（Sokoban + Maze），排重均 0 重合。题量比例与测试集一致：
+  Sokoban 约 4 题/棋盘（测试集 503/126=4.0）、Maze 6 题/棋盘（测试集 504/84=6.0）。
+- **本机 JDK**：Temurin 17.0.21.1，免安装于 `C:\Users\30839\.workbuddy\binaries\jdk-17`，
+  用时 `export PATH="/c/Users/30839/.workbuddy/binaries/jdk-17/bin:$PATH"`（未写注册表、未改系统环境变量）。
+- **本机 Python 用于生成**：`C:/ProgramData/anaconda3/python.exe`（3.12.15，numpy 2.4.6 / Pillow 12.3.0 / mpl 3.11.2）。
+- 评测链**未跑过**：本机 4GB 显存不足以加载 3B 模型，需等 GPU 服务器。
+- git：已与 `origin/main` 同步，最新提交 `0ae4ef5`。
 
 ## 八、代码改动边界（三色区）
 
@@ -137,6 +140,15 @@ python evaluate.py --model ... --limit 2 --run-name smoke
 
 判断口诀：**改完还能用官方 `evaluate.py` 跑出可比的分数吗？** 能就改；不能就说明碰到了红区。
 
-其他维护约定：
+### 已执行的黄区改动（2026-11-29，commit `0ae4ef5`）
+
+| 文件 | 改了什么 | 为什么 |
+| --- | --- | --- |
+| `generators/maze/DataGen.java`、`StateGen.java` | `new FileWriter(path)` → `Files.newBufferedWriter(path, UTF_8)` | 原代码用平台默认字符集写 JSON。中文 Windows 默认 GBK，导致 `data.json` 与状态文件非 UTF-8，`state_guard` 与训练链路都读不了。Linux 行为不变，只是把隐式依赖变成显式保证 |
+| `generators/maze/generate.sh` | ① `find \| xargs` → `find -exec ... +`；② 改为 `cd $ROOT` 后用 `realpath -m --relative-to` 传 ASCII 相对路径；③ classpath 分隔符按平台取 `;` / `:` | ① MSYS 的 xargs 会触发 `arg_max` 断言崩溃；② Windows JVM 不按 UTF-8 解码命令行路径，项目路径含中文会乱码 |
+
+排重逻辑（`stateKey` / `isExcluded` / `excluded-states.txt`）**一行未动**，改后 `state_guard` 仍报 `overlap 0`。
+
+### 其他维护约定
 - 我方新建子目录，必须在本文件 §三/§六 补行，并在该子目录内建 `_ABOUT.md`。
 - 改动黄区/红区边界时，本表跟着改，不留"文档说没改、代码其实改了"的情况。

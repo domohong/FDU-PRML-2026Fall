@@ -6,7 +6,6 @@ import com.zjt.constants.MazeConstants;
 import com.zjt.templates.BaseTemplate;
 import com.zjt.templates.templates.*;
 
-import java.io.FileWriter;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -92,7 +91,10 @@ public class DataGen {
      */
     public static void saveDataToJson(List<BaseTemplate> questions, String filePath) {
         Gson gson = new GsonBuilder().setPrettyPrinting().create(); // Format output
-        try (FileWriter writer = new FileWriter(filePath)) {
+        // Write UTF-8 explicitly: the default platform charset is GBK on Chinese Windows,
+        // which makes data.json unreadable for state_guard and the training pipeline.
+        try (java.io.Writer writer = java.nio.file.Files.newBufferedWriter(
+                java.nio.file.Paths.get(filePath), java.nio.charset.StandardCharsets.UTF_8)) {
             gson.toJson(questions, writer); // Serialize the object into JSON
         } catch (IOException e) {
             throw new IllegalStateException("Failed to save dataset JSON", e);

@@ -5,7 +5,6 @@ import com.google.gson.GsonBuilder;
 import com.zjt.constants.MazeConstants;
 import com.zjt.utils.MazeUtils;
 
-import java.io.FileWriter;
 import java.io.IOException;
 
 public class StateGen {
@@ -20,7 +19,8 @@ public class StateGen {
         Gson gson = new GsonBuilder().setPrettyPrinting().create();
         String json = gson.toJson(mazeState);
 
-        try (FileWriter writer = new FileWriter(saveStatePath)) {
+        try (java.io.Writer writer = java.nio.file.Files.newBufferedWriter(
+                java.nio.file.Paths.get(saveStatePath), java.nio.charset.StandardCharsets.UTF_8)) {
             writer.write(json);
         } catch (IOException e) {
             throw new IllegalStateException("Failed to save maze state", e);

@@ -1,0 +1,64 @@
+# ours —— 我方新增代码（数据 / 训练 / 分析）
+
+> 上级索引：`../_ABOUT.md`（选题二工作目录）
+> 属**仓库内**（进 git）。这里只放可复现的代码与配置，不放数据、权重、实验记录。
+
+## 一、这个目录是什么
+
+课程仓库里原本没有训练与数据转换代码（README：不提供训练代码或教程）。本目录是补齐的那一层：
+把 `generators/` 的产物变成可训的数据、给出训练与合并的执行脚本、把评测输出切成可分析的报表。
+
+红线：**不改评测**。这里所有脚本只读 `evaluation/`，不写它——提示词、计分规则一律调用官方实现，
+保证训练输入与测试输入字节一致、分数与 `evaluate.py` 一致。
+
+## 二、内部构成
+
+| 路径 | 作用 |
+| --- | --- |
+| `data/build_dataset.py` | 生成器 `data.json` → ms-swift `messages` jsonl；按**棋盘**切验证集；提示词直接调用 `evaluation.infer.build_prompt` |
+| `train/sft_lora.sh` | ms-swift LoRA SFT。冻结 ViT、gradient checkpointing、按 `eval_loss` 选 ckpt（只用域内验证集，符合要求） |
+| `train/merge_lora.sh` | `swift export --merge_lora true` 合并为完整 HF 权重，并断言产物里没有残留 `adapter_config.json` |
+| `analysis/report_run.py` | 读 `outputs/<run>/games/*.jsonl`，按 game / qa_type / qa_level 切片，多 run 并列给 Δ；计分调用 `evaluation.answers` |
+
+## 三、数据契约
+
+`build_dataset.py --target` 有两种助手侧内容：
+
+| 取值 | 助手输出 | 用途 |
+| --- | --- | --- |
+| `cot`（默认） | 生成器的 `analysis` + 末行 `{"answer": "..."}` | 与测试提示词"请逐步推理，最后给一行 JSON"对齐 |
+| `answer` | 只有末行 `{"answer": "..."}` | 消融：CoT 到底有没有用 |
+
+用户侧内容 = `"<image>\n" + question + 官方补充指令`，由 `build_prompt` 生成，不手抄。
+验证集按 `state`（棋盘）整块切出，图片不会跨 split——这是"域内验证集"合法的前提。
+
+## 四、命令
+
+```bash
+# 1) 造数据（CPU，本机即可）
+python generators/sokoban/main.py --boards 1000 --output my-data/train-sokoban
+bash  generators/maze/generate.sh  my-data/train-maze 200 200 200
+python generators/state_guard.py my-data/train-sokoban/data.json   # overlap 必须为 0
+
+# 2) 转训练格式（CoT 与直答各一份）
+python ours/data/build_dataset.py --data sokoban=my-data/train-sokoban \
+    --data maze=my-data/train-maze --out my-data/sft/cot    --target cot
+python ours/data/build_dataset.py --data sokoban=my-data/train-sokoban \
+    --data maze=my-data/train-maze --out my-data/sft/answer --target answer
+
+# 3) 训练 / 合并（GPU 节点）
+DATA=my-data/sft/cot OUT=outputs/sft-cot bash ours/train/sft_lora.sh
+CKPT=outputs/sft-cot/<run>/checkpoint-N OUT=outputs/merged-cot bash ours/train/merge_lora.sh
+
+# 4) 评测（官方入口）+ 切片报表
+python evaluate.py --model outputs/merged-cot --run-name sft-cot
+python ours/analysis/report_run.py outputs/baseline outputs/sft-cot
+```
+
+## 五、状态与待办
+
+- `build_dataset.py` 已在本机跑通（6984 训练 / 599 验证，两版）。
+- `report_run.py` 已用合成结果自测（全对 / 全错 / 一半三组，切片数字符合预期）。
+- `sft_lora.sh` / `merge_lora.sh` **未在集群验证**：ms-swift 4.5.3 的参数名以 `swift sft --help` 为准，
+  若报未知参数，改脚本而不是改数据。
+- 未做：多机 / 多卡 `--deepspeed`（LoRA 3B 单卡 24 GB 够用，暂不需要）。

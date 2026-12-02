@@ -32,6 +32,8 @@
 | `evaluation/` | 老师原件 | 推理与计分实现，见 §四.1 |
 | `generators/` | 老师原件 | 数据合成：Sokoban(Python) / Maze(Java) / 排重工具 |
 | `test_data/` | 老师原件 | 固定测试集 + 完整性校验，见 §四.2 |
+| `ours/` | **我方新增** | 数据转换、训练/合并脚本、结果切片分析，见 `ours/_ABOUT.md` |
+| `my-data/` | 我方产物 | 生成的训练数据与转好的 SFT 集（**不进 git**） |
 
 > `docs/` `evaluation/` `generators/` `test_data/` 均为课程上游目录，**能不能改见 §八**；
 > 不要往里塞我方的临时脚本或草稿，那属于 §六 的落位约定。
@@ -109,24 +111,32 @@ python evaluate.py --model ... --limit 2 --run-name smoke
 
 | 内容 | 位置 | 进 git |
 | --- | --- | --- |
-| 我方生成/训练/分析脚本 | 本目录下新子目录（命名待定） | 是 |
-| 生成的数据 | `my-data/` | 否 |
+| 我方生成/训练/分析脚本 | `ours/`（`data/` `train/` `analysis/`） | 是 |
+| 生成的数据 | `my-data/train-sokoban`、`my-data/train-maze`（原始产物）；`my-data/sft/{cot,answer}`（训练格式 + manifest） | 否 |
 | checkpoint / 合并模型 | `checkpoints/`、`models/` | 否 |
 | 评测输出 | `outputs/` | 否 |
 | 实验计划与结论 | 仓库外 `journal/` | — |
 
 > 不进 git 的东西，必须在 `journal/` 留**生成命令 + 路径 + 关键校验值**，保证可复现。
 
-## 七、当前状态（2026-11-29）
+## 七、当前状态（2026-12-02）
 
 - 材料**完整**（曾误判缺失，已更正）：测试集 1507 题、两套生成器、评测链齐全。
 - **两套生成器均已在本机跑通**（Sokoban + Maze），排重均 0 重合。题量比例与测试集一致：
   Sokoban 约 4 题/棋盘（测试集 503/126=4.0）、Maze 6 题/棋盘（测试集 504/84=6.0）。
+- **训练数据已生成**（`my-data/`，不进 git，命令见 `ours/_ABOUT.md` §四）：
+  | 数据集 | 棋盘 | 题数 | 题型/难度分布 | 排重 |
+  | --- | --- | --- | --- | --- |
+  | `train-sokoban` | 1000 | 3983 | TP 1500 / SP 1485 / SO 998；plot 难度 1:1:1 | overlap 0 |
+  | `train-maze` | 600（200/200/200） | 3600 | TP 1800 / SP 1800；qa_level 3:2:1；plot 1:1:1 | overlap 0 |
+  两游戏合计 7583 题，题型与难度比例与测试集逐项对齐（Sokoban 3:3:2，Maze 50/33/17）。
+- **SFT 集已转好**：`my-data/sft/cot`（6984 训练 / 599 验证）与 `my-data/sft/answer`（同规模），
+  验证集按**棋盘**整块切出，图片不跨 split；提示词由官方 `build_prompt` 生成，与测试输入一致。
 - **本机 JDK**：Temurin 17.0.21.1，免安装于 `C:\Users\30839\.workbuddy\binaries\jdk-17`，
   用时 `export PATH="/c/Users/30839/.workbuddy/binaries/jdk-17/bin:$PATH"`（未写注册表、未改系统环境变量）。
 - **本机 Python 用于生成**：`C:/ProgramData/anaconda3/python.exe`（3.12.15，numpy 2.4.6 / Pillow 12.3.0 / mpl 3.11.2）。
-- 评测链**未跑过**：本机 4GB 显存不足以加载 3B 模型，需等 GPU 服务器。
-- git：已与 `origin/main` 同步，最新提交 `0ae4ef5`。
+- 评测链**未跑过**：本机 4GB 显存不足以加载 3B 模型；集群 `g31` 容器已分配但**本机私钥未注册**（阻断项）。
+- git：已与 `origin/main` 同步，最新提交含 `ours/` 与索引更新。
 
 ## 八、代码改动边界（三色区）
 

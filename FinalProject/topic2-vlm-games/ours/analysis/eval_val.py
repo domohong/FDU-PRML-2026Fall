@@ -8,6 +8,8 @@ the official evaluator (temperature 0, max_new_tokens 4096) and reports:
                 rate, answer accuracy, and mean prefix step accuracy.
 * PickOption -- label accuracy via the official evaluation/answers.py scorer,
                 plus legal-label rate and final-line JSON rate.
+* probe      -- yes/no accuracy of the R09 diagnostic probe (cell_wall /
+                move_legal), split by game, kind and gold answer.
 
 Usage (from the dataset dir on a GPU node):
 
@@ -175,6 +177,40 @@ def score_pickoption(preds, answers_mod):
     return summary, records
 
 
+
+def score_probe(preds, parse_answer):
+    records = []
+    for p in preds:
+        gt = p["gt"]
+        answer = parse_answer(p["response"])["value"]
+        ok = str(answer).strip().lower() == str(gt["answer"]).lower()
+        records.append({
+            "game": gt["game"], "board": gt["board"], "image": gt["image"],
+            "task": "probe", "kind": gt.get("kind", ""), "answer": gt["answer"],
+            "model_answer": answer, "correct": ok,
+            "finish_reason": p.get("finish_reason"), "response": p["response"],
+        })
+
+    def agg(items):
+        n = len(items)
+        return {"n": n, "acc": pct(sum(r["correct"] for r in items), n),
+                "truncated": sum(1 for r in items if r.get("finish_reason") == "length")}
+
+    summary = {"overall": agg(records)}
+    summary["by_kind"] = {}
+    for kind in sorted(set(r["kind"] for r in records)):
+        sub = [r for r in records if r["kind"] == kind]
+        summary["by_kind"][kind] = agg(sub)
+        summary["by_kind"][kind]["by_game"] = {}
+        for game in sorted(set(r["game"] for r in sub)):
+            gsub = [r for r in sub if r["game"] == game]
+            entry = agg(gsub)
+            for ans in ("yes", "no"):
+                entry["gold_" + ans] = agg([r for r in gsub if r["answer"] == ans])
+            summary["by_kind"][kind]["by_game"][game] = entry
+    return summary, records
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, required=True)
@@ -182,6 +218,9 @@ def main() -> None:
     parser.add_argument("--eval-dir", type=Path, required=True,
                         help="path to the official evaluation/ directory")
     parser.add_argument("--tasks", nargs="+", default=["simtraj", "pickoption"])
+    parser.add_argument("--val-file", type=Path, default=None,
+                        help="override val_gt.jsonl (relative image paths still "
+                             "resolve against --data-dir)")
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--max-model-len", type=int, default=8192)
@@ -192,8 +231,8 @@ def main() -> None:
     sys.path.insert(0, str(args.eval_dir.resolve()))
     import answers as A  # official answer parser / scorer
 
-    items = [json.loads(l) for l in
-             (args.data_dir / "val_gt.jsonl").open(encoding="utf-8") if l.strip()]
+    val_file = args.val_file or (args.data_dir / "val_gt.jsonl")
+    items = [json.loads(l) for l in val_file.open(encoding="utf-8") if l.strip()]
     items = [it for it in items if it["task"] in args.tasks]
     if not items:
         raise SystemExit("no validation items for the requested tasks")
@@ -248,6 +287,8 @@ def main() -> None:
             summ, recs = score_simtraj(sub, A.parse_answer)
         elif task == "pickoption":
             summ, recs = score_pickoption(sub, A)
+        elif task == "probe":
+            summ, recs = score_probe(sub, A.parse_answer)
         else:
             continue
         summary[task] = summ

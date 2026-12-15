@@ -63,6 +63,8 @@ python ours/analysis/report_run.py outputs/baseline outputs/sft-cot
 - **R09 CV-Set**：`data/make_cvset.py` 已产出 `my-data/cvset/`（P1 2951/249、P2 5161/439、val_gt 382）；
   `analysis/eval_val.py` 的 `simtraj`/`pickoption` 已实跑（p1c val：SimTraj item_acc 43.75%，负例 0%）。
   R09 已按止损停止，P2 数据未用于训练；集群侧对应 `~/working_dir/ours_cv/`。
+- **探针**：`data/make_probe.py` 产 `my-data/probe/probe_gt.jsonl`（460 条 cell_wall + move_legal）；`eval_val.py --tasks probe`
+  支持 `--val-file` 与 `probe` 计分。结果：base3 76.96% / p1c 69.57%，但模型自打 Walls 表 119–120/120 正确（见 `journal/R09 §12`）。
 - `build_dataset.py` 已在本机跑通（6984 训练 / 599 验证，两版）。
 - `report_run.py` 已用合成结果自测（全对 / 全错 / 一半三组，切片数字符合预期）。
 - `sft_lora.sh` / `merge_lora.sh` **未在集群验证**：ms-swift 4.5.3 的参数名以 `swift sft --help` 为准，

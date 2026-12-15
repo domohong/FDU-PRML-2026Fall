@@ -1,0 +1,81 @@
+Server-side patch: give Sokoban strategy questions the test's answer contract
+=============================================================================
+
+Applied on the cluster to `~/working_dir/data_ours_mc/synth/tasks/planning.py`
+(a private copy of the team synthesiser; the original under
+`data_5000_step_sft/` is untouched).
+
+Why: the course test asks Sokoban Strategy Optimization as eight numbered
+options and scores the option *label*.  The synthesiser emitted a bare integer,
+so a model that computed the right length would still answer in a form the
+evaluator rejects.  Distractors are near misses around the true length, which
+is how the test builds its own options.
+
+Verified after the patch: 768/768 Sokoban planning samples carry 8 options,
+`answer_mode == "number_label"`, label inside range, and the label points at
+the true optimal length.
+
+--- data_5000_step_sft/synth/tasks/planning.py	2026-12-02 12:16:49
++++ data_ours_mc/synth/tasks/planning.py	2026-12-02 15:41:02
+@@ -51,6 +51,30 @@
+     return rel
+ 
+ 
++def _mc_length(rng, value: int, question: str, n_options: int = 8):
++    """Wrap a length answer in the test's eight-way numeric choice.
++
++    Sokoban Strategy Optimization in the course test is multiple choice with
++    eight numbered options, and scoring compares the *label*.  Training the bare
++    number would teach a contract the evaluator does not accept: right value,
++    wrong label, counted wrong.  Distractors are near misses around the true
++    length, which is also how the test builds its options.
++    """
++    value = int(value)
++    pool: list[str] = []
++    offsets = list(range(1, 13))
++    rng.shuffle(offsets)
++    for off in offsets:
++        for cand in (value - off, value + off):
++            text = str(cand)
++            if cand > 0 and text not in pool:
++                pool.append(text)
++        if len(pool) >= n_options - 1:
++            break
++    mc = make_mc(rng, str(value), pool, style="number", n_options=n_options)
++    return mc["answer"], mc["raw_options"], question + mc["options_text"]
++
++
+ def sokoban(rng, size, cell_px, out_dir, data_id, counter, question_id, cot="none"):
+     if size > MAX_PLANNING_SIZE:
+         return None
+@@ -93,12 +117,12 @@
+             if push_plan is None:
+                 qtype = "length"
+         if qtype == "push_length":
+-            answer = str(push_plan["pushes"])
++            value = push_plan["pushes"]
+             question = SOKOBAN_RULES + "\n\n**Question:** " + rng.choice(PLAN_PUSHES)
+         else:
+-            answer = str(solution["length"])
++            value = solution["length"]
+             question = SOKOBAN_RULES + "\n\n**Question:** " + rng.choice(PLAN_SOKOBAN)
+-        options: list[str] = []
++        answer, options, question = _mc_length(rng, value, question)
+     else:
+         step1 = grid_parsing.sokoban_observation(grid, player, boxes, targets)
+         step2 = plan_narrative.sokoban_plan(board, solution)["step2"]
+@@ -134,11 +158,9 @@
+             else:
+                 qtype = "length"
+         if qtype == "length":
+-            answer = str(solution["length"])
+-            options = []
+-            question = (
+-                SOKOBAN_RULES + "\n\n**Question:** " + rng.choice(PLAN_SOKOBAN)
+-                + " Answer with a single integer."
++            answer, options, question = _mc_length(
++                rng, solution["length"],
++                SOKOBAN_RULES + "\n\n**Question:** " + rng.choice(PLAN_SOKOBAN),
+             )
+ 
+     return finalize(

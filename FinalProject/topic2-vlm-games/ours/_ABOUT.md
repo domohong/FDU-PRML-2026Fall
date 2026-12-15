@@ -19,6 +19,7 @@
 | `train/sft_lora.sh` | ms-swift LoRA SFT。冻结 ViT、gradient checkpointing、按 `eval_loss` 选 ckpt（只用域内验证集，符合要求） |
 | `train/merge_lora.sh` | `swift export --merge_lora true` 合并为完整 HF 权重，并断言产物里没有残留 `adapter_config.json` |
 | `analysis/report_run.py` | 读 `outputs/<run>/games/*.jsonl`，按 game / qa_type / qa_level 切片，多 run 并列给 Δ；计分调用 `evaluation.answers` |
+| `patches/planning-mc-choice.patch` | 集群上对 `synth/tasks/planning.py` 的补丁：把 sokoban 最优步数题改成八选一，与测试的 `number_label` 契约对齐。附原因与验证方法 |
 
 ## 三、数据契约
 

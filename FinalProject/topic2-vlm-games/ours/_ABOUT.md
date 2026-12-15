@@ -16,9 +16,11 @@
 | 路径 | 作用 |
 | --- | --- |
 | `data/build_dataset.py` | 生成器 `data.json` → ms-swift `messages` jsonl；按**棋盘**切验证集；提示词直接调用 `evaluation.infer.build_prompt` |
+| `data/make_cvset.py` | R09：用**模拟器**（不用 solver）生成候选验证数据——`SimTraj`（6–12 步逐步投影，遇非法即停）与 `PickOption`（maze 5 选 1 / sokoban 8 选 1，逐项裁定），并回放 800 条官方模板题；按棋盘整块切 val |
 | `train/sft_lora.sh` | ms-swift LoRA SFT。冻结 ViT、gradient checkpointing、按 `eval_loss` 选 ckpt（只用域内验证集，符合要求） |
 | `train/merge_lora.sh` | `swift export --merge_lora true` 合并为完整 HF 权重，并断言产物里没有残留 `adapter_config.json` |
 | `analysis/report_run.py` | 读 `outputs/<run>/games/*.jsonl`，按 game / qa_type / qa_level 切片，多 run 并列给 Δ；计分调用 `evaluation.answers` |
+| `analysis/eval_val.py` | R09 私有验证评测：同一 ms-swift `VllmEngine`（温度 0 / 4096）跑 `val_gt.jsonl`；SimTraj 给逐步精确率与答案一致率，PickOption 调官方 `answer_details` 计分并查 label 合法率 |
 | `patches/planning-mc-choice.patch` | 集群上对 `synth/tasks/planning.py` 的补丁：把 sokoban 最优步数题改成八选一，与测试的 `number_label` 契约对齐。附原因与验证方法 |
 
 ## 三、数据契约
@@ -58,6 +60,9 @@ python ours/analysis/report_run.py outputs/baseline outputs/sft-cot
 
 ## 五、状态与待办
 
+- **R09 CV-Set**：`data/make_cvset.py` 已产出 `my-data/cvset/`（P1 2951/249、P2 5161/439、val_gt 382）；
+  `analysis/eval_val.py` 的 `simtraj`/`pickoption` 已实跑（p1c val：SimTraj item_acc 43.75%，负例 0%）。
+  R09 已按止损停止，P2 数据未用于训练；集群侧对应 `~/working_dir/ours_cv/`。
 - `build_dataset.py` 已在本机跑通（6984 训练 / 599 验证，两版）。
 - `report_run.py` 已用合成结果自测（全对 / 全错 / 一半三组，切片数字符合预期）。
 - `sft_lora.sh` / `merge_lora.sh` **未在集群验证**：ms-swift 4.5.3 的参数名以 `swift sft --help` 为准，
